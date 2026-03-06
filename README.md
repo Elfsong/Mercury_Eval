@@ -1,6 +1,8 @@
 # mercury-eval
 
-Evaluate code efficiency on the [Mercury benchmark](https://huggingface.co/datasets/Elfsong/Mercury) — 1,889 LeetCode-style Python problems with runtime-based scoring.
+Evaluate code efficiency on the [Mercury benchmark](https://huggingface.co/datasets/Elfsong/Mercury).
+
+![Mercury Eval](./example.png)
 
 ## Metrics
 
