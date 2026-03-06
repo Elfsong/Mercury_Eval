@@ -1,0 +1,22 @@
+[project]
+name = "mercury-eval"
+version = "0.1.0"
+description = "Evaluate code efficiency on the Mercury benchmark (1,889 LeetCode-style Python problems)."
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "datasets>=4.6.1",
+    "lctk>=0.0.6",
+    "tqdm>=4.67.3",
+]
+
+[project.optional-dependencies]
+gemini = ["google-genai>=1.65.0"]
+openai = ["openai>=1.0.0"]
+huggingface = ["huggingface-hub>=0.25.0"]
+dotenv = ["python-dotenv>=1.2.2"]
+all = ["google-genai>=1.65.0", "openai>=1.0.0", "huggingface-hub>=0.25.0", "python-dotenv>=1.2.2"]
+
+[project.scripts]
+mercury-eval = "mercury_eval.__main__:main"
