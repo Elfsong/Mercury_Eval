@@ -23,6 +23,7 @@ from typing import Any
 _HARNESS = r"""
 import copy
 import json
+import resource
 import sys
 import time
 import traceback
@@ -69,23 +70,28 @@ def _run():
             # Warm-up run (also captures the output for correctness)
             outputs = method(*copy.deepcopy(converted))
 
-            # Benchmark: 128 iterations with fresh inputs each time
+            # Pre-copy all inputs to exclude deepcopy cost from timing
+            all_args = [copy.deepcopy(converted) for _ in range(128)]
+
+            # Benchmark: 128 iterations, CPU time via getrusage + wall time per iteration
             timings = []
-            for _ in range(128):
-                args = copy.deepcopy(converted)
-                t0   = time.perf_counter()
+            r0 = resource.getrusage(resource.RUSAGE_SELF)
+            for args in all_args:
+                t0 = time.perf_counter()
                 method(*args)
-                dt   = (time.perf_counter() - t0) * 1000  # ms
-                timings.append(dt)
+                timings.append((time.perf_counter() - t0) * 1000)
+            r1 = resource.getrusage(resource.RUSAGE_SELF)
+
+            cpu_ms = ((r1.ru_utime - r0.ru_utime) + (r1.ru_stime - r0.ru_stime)) * 1000
+            cpu_per_iter = cpu_ms / 128
 
             timings.sort()
             n = len(timings)
             lo = timings[int(n * 0.025)]
             hi = timings[int(n * 0.975)]
-            mid = timings[n // 2]
 
             ok = evaluate_offline(converted, outputs, expected)
-            results.append({{"passed": ok, "runtime_ms": mid, "ci95_lo": lo, "ci95_hi": hi, "error": None}})
+            results.append({{"passed": ok, "runtime_ms": cpu_per_iter, "ci95_lo": lo, "ci95_hi": hi, "error": None}})
 
         except Exception:
             results.append({{"passed": False, "runtime_ms": None, "error": traceback.format_exc()}})

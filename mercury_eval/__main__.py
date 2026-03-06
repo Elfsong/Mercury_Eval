@@ -48,8 +48,7 @@ def main():
         help="Dataset split (default: eval)",
     )
     parser.add_argument("--limit", type=int, default=None, help="Max problems to run")
-    parser.add_argument("--verbose", action="store_true", help="Print per-problem details")
-    parser.add_argument("--timeout", type=int, default=30, help="Subprocess timeout in seconds (default: 30)")
+    parser.add_argument("--timeout", type=int, default=60, help="Subprocess timeout in seconds (default: 60)")
     parser.add_argument(
         "--recollect",
         action="store_true",
@@ -99,23 +98,16 @@ def main():
         split=args.split,
         limit=args.limit,
         solution_fn=solution_fn,
-        verbose=args.verbose,
         timeout=args.timeout,
         checkpoint_path=checkpoint_path,
+        model_name=model_name,
     )
-
-    print("\n" + "=" * 50)
-    print(f"  Model      : {model_name}")
-    print(f"  Split      : {args.split}")
-    print(f"  Problems   : {results['n_problems']}")
-    print(f"  Passed     : {results['n_passed']}")
-    print(f"  Pass@1     : {results['pass_at_1']:.4f}")
-    print(f"  Beyond@1   : {results['beyond_at_1']:.4f}")
-    print("=" * 50)
 
     with open(output_path, "w") as f:
         json.dump(results, f, indent=2)
-    print(f"Full results saved to {output_path}")
+
+    from rich.console import Console
+    Console().print(f"\n[dim]Full results saved to [bold]{output_path}[/bold][/]")
 
 
 if __name__ == "__main__":

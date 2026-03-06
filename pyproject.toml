@@ -8,7 +8,7 @@ license = "MIT"
 dependencies = [
     "datasets>=4.6.1",
     "lctk>=0.0.6",
-    "tqdm>=4.67.3",
+    "rich>=13.0.0",
 ]
 
 [project.optional-dependencies]
@@ -17,6 +17,10 @@ openai = ["openai>=1.0.0"]
 huggingface = ["huggingface-hub>=0.25.0"]
 dotenv = ["python-dotenv>=1.2.2"]
 all = ["google-genai>=1.65.0", "openai>=1.0.0", "huggingface-hub>=0.25.0", "python-dotenv>=1.2.2"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project.scripts]
 mercury-eval = "mercury_eval.__main__:main"

@@ -748,11 +748,11 @@ wheels = [
 [[package]]
 name = "mercury-eval"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "datasets" },
     { name = "lctk" },
-    { name = "tqdm" },
+    { name = "rich" },
 ]
 
 [package.optional-dependencies]
@@ -787,7 +787,7 @@ requires-dist = [
     { name = "openai", marker = "extra == 'openai'", specifier = ">=1.0.0" },
     { name = "python-dotenv", marker = "extra == 'all'", specifier = ">=1.2.2" },
     { name = "python-dotenv", marker = "extra == 'dotenv'", specifier = ">=1.2.2" },
-    { name = "tqdm", specifier = ">=4.67.3" },
+    { name = "rich", specifier = ">=13.0.0" },
 ]
 provides-extras = ["gemini", "openai", "huggingface", "dotenv", "all"]
 

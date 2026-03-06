@@ -14,7 +14,7 @@ Quick start:
     def my_solver(problem: dict) -> str:
         return problem["solutions"][0]["solution"]  # placeholder
 
-    results = evaluate(solution_fn=my_solver, verbose=True)
+    results = evaluate(solution_fn=my_solver)
 """
 
 from mercury_eval.evaluator import beyond_score, collect_ref_runtimes, evaluate
