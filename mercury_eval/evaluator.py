@@ -19,7 +19,7 @@ from datasets import load_dataset
 from rich.console import Console
 from rich.live import Live
 from rich.panel import Panel
-from rich.progress import Progress, BarColumn, TextColumn, MofNCompleteColumn, TimeElapsedColumn
+from rich.progress import Progress, BarColumn, TextColumn, MofNCompleteColumn, TimeElapsedColumn, TimeRemainingColumn
 from rich.table import Table
 from rich.text import Text
 
@@ -198,15 +198,28 @@ def collect_ref_runtimes(
 
     ref_runtimes: dict[str, list[float]] = {}
 
+    n_problems = len(dataset)
+    n_solutions = sum(len(p["solutions"]) for p in dataset)
+    console.print(Panel(
+        f"[bold yellow]This will be slow![/] Running [bold]{n_solutions}[/] reference solutions "
+        f"across [bold]{n_problems}[/] problems, each with 128 timed iterations.\n"
+        f"Results are cached to [cyan]{cache_path}[/] — subsequent runs skip this step.\n"
+        f"Use [bold]--recollect[/] to force a re-run.",
+        title="[bold yellow]Collecting Reference Runtimes[/]",
+        border_style="yellow",
+    ))
+
     progress = Progress(
         TextColumn("[bold blue]Collecting ref runtimes"),
         BarColumn(bar_width=40),
         MofNCompleteColumn(),
         TimeElapsedColumn(),
+        TextColumn("ETA"),
+        TimeRemainingColumn(),
         console=console,
     )
     with progress:
-        task = progress.add_task("refs", total=len(dataset))
+        task = progress.add_task("refs", total=n_solutions)
         for problem in dataset:
             slug = problem["slug_name"]
             test_cases = json.loads(problem["test_cases"])
@@ -221,6 +234,7 @@ def collect_ref_runtimes(
                     evaluate_offline=problem["evaluate_offline"],
                 )
                 if out["error"]:
+                    progress.update(task, advance=1)
                     continue
                 case_rts = [
                     r["runtime_ms"]
@@ -229,9 +243,10 @@ def collect_ref_runtimes(
                 ]
                 if len(case_rts) == len(out["results"]) and case_rts:
                     runtimes.append(statistics.median(case_rts))
+                progress.update(task, advance=1)
 
             ref_runtimes[slug] = runtimes
-            progress.update(task, advance=1, description=f"[bold blue]{slug}")
+            progress.update(task, description=f"[bold blue]{slug}")
 
     if cache_path is not None:
         cache_path.write_text(json.dumps(ref_runtimes, indent=2))
@@ -278,6 +293,8 @@ def evaluate(
         BarColumn(bar_width=40),
         MofNCompleteColumn(),
         TimeElapsedColumn(),
+        TextColumn("ETA"),
+        TimeRemainingColumn(),
     )
     eval_task = progress.add_task("eval", total=n_total)
 
