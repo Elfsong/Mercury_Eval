@@ -4,8 +4,8 @@ Sandbox for executing Mercury dataset solutions in a subprocess.
 Each solution runs isolated with a timeout. The execution harness:
   1. Injects standard LeetCode imports
   2. Embeds convert_offline / evaluate_offline helpers from the problem
-  3. Runs every test case, timing each one individually
-  4. Returns JSON with pass/fail counts and per-case runtimes (ms)
+  3. Repeats the complete test suite with a fresh solution and inputs
+  4. Returns CPU timings for the whole suite and per-case diagnostics (ms)
 """
 
 import json
@@ -16,14 +16,13 @@ import textwrap
 from pathlib import Path
 from typing import Any
 
-
 # ---------------------------------------------------------------------------
 # Execution template injected into every subprocess
 # ---------------------------------------------------------------------------
 _HARNESS = r"""
 import copy
 import json
-import resource
+import statistics
 import sys
 import time
 import traceback
@@ -47,61 +46,47 @@ from lctk.lctk import TreeNode, ListNode, GraphNode, binaryTree, linkedList, gra
 {solution_code}
 
 # ---- test runner ----
+def _stats(times):
+    mean = statistics.fmean(times)
+    margin = 1.96 * statistics.stdev(times) / len(times) ** 0.5
+    return {{"runtime_ms": mean, "ci95_lo": max(0, mean-margin), "ci95_hi": mean+margin}}
+
 def _run():
     test_cases = json.loads({test_cases_json})
     entry_point = {entry_point_repr}
-
-    results = []
-    for tc in test_cases:
-        raw_inputs = tc["input"]
-        expected   = tc["expected"]
-
+    results = [{{"passed": False, "runtime_ms": None, "error": None}} for _ in test_cases]
+    case_times = [[] for _ in test_cases]
+    suite_times = []
+    for repeat in range(129):  # One warm-up followed by 128 measured executions.
+        cases = copy.deepcopy(test_cases)
+        index = 0
         try:
-            # convert_offline signatures vary across problems:
-            #   simple:  convert_offline(inputs)          -> inputs  (passthrough)
-            #   complex: convert_offline((inputs,expected))-> (converted_inputs, expected)
-            # Unified call: always pass (inputs, expected) and unpack the 2-tuple.
-            result = convert_offline((raw_inputs, expected))
-            converted, expected = result
-
-            sol    = Solution()
-            method = getattr(sol, entry_point)
-
-            # Warm-up run (also captures the output for correctness)
-            outputs = method(*copy.deepcopy(converted))
-
-            # Pre-copy all inputs to exclude deepcopy cost from timing
-            all_args = [copy.deepcopy(converted) for _ in range(128)]
-
-            # Benchmark: 128 iterations, CPU time via getrusage + wall time per iteration
-            timings = []
-            r0 = resource.getrusage(resource.RUSAGE_SELF)
-            for args in all_args:
-                t0 = time.perf_counter()
-                method(*args)
-                timings.append((time.perf_counter() - t0) * 1000)
-            r1 = resource.getrusage(resource.RUSAGE_SELF)
-
-            cpu_ms = ((r1.ru_utime - r0.ru_utime) + (r1.ru_stime - r0.ru_stime)) * 1000
-            cpu_per_iter = cpu_ms / 128
-
-            timings.sort()
-            n = len(timings)
-            lo = timings[int(n * 0.025)]
-            hi = timings[int(n * 0.975)]
-
-            ok = evaluate_offline(converted, outputs, expected)
-            results.append({{"passed": ok, "runtime_ms": cpu_per_iter, "ci95_lo": lo, "ci95_hi": hi, "error": None}})
-
+            start = time.process_time_ns()
+            method = getattr(Solution(), entry_point)
+            for index, tc in enumerate(cases):
+                before = time.process_time_ns()
+                converted, expected = convert_offline((tc["input"], tc["expected"]))
+                outputs = method(*converted)
+                ok = bool(evaluate_offline(converted, outputs, expected))
+                results[index]["passed"] = ok
+                if not ok:
+                    return {{"results": results, "error": None}}
+                if repeat:
+                    case_times[index].append((time.process_time_ns() - before) / 1e6)
+            if repeat:
+                suite_times.append((time.process_time_ns() - start) / 1e6)
         except Exception:
-            results.append({{"passed": False, "runtime_ms": None, "error": traceback.format_exc()}})
+            results[index].update(passed=False, error=traceback.format_exc())
+            return {{"results": results, "error": None}}
+    for result, timings in zip(results, case_times):
+        result.update(_stats(timings))
+    return {{"results": results, "error": None, **_stats(suite_times)}}
 
-    print(json.dumps(results))
-
-_run()
+print(json.dumps(_run(), allow_nan=False))
 """
 
 DEFAULT_TIMEOUT = 30
+TIMING_VERSION = "whole_suite_cpu_ms_128_v2"
 
 
 class Sandbox:
@@ -114,6 +99,8 @@ class Sandbox:
     """
 
     def __init__(self, timeout: int = DEFAULT_TIMEOUT):
+        if timeout <= 0:
+            raise ValueError("Timeout must be positive")
         self.timeout = timeout
 
     def run(
@@ -132,7 +119,10 @@ class Sandbox:
         dict with keys:
             results : list of {"passed": bool, "runtime_ms": float|None, "error": str|None}
             error   : str | None  (top-level error: compile / timeout)
+            runtime_ms, ci95_lo, ci95_hi : whole-suite CPU statistics for passing programs
         """
+        if not test_cases:
+            raise ValueError("An empty test suite is not a valid Mercury problem")
         script = _HARNESS.format(
             convert_offline=textwrap.dedent(convert_offline),
             evaluate_offline=textwrap.dedent(evaluate_offline),
@@ -141,17 +131,19 @@ class Sandbox:
             entry_point_repr=repr(entry_point),
         )
 
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".py", delete=False, encoding="utf-8"
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, encoding="utf-8") as f:
             f.write(script)
             tmp_path = f.name
 
         try:
             proc = subprocess.run(
                 [sys.executable, tmp_path],
+                cwd=Path(tmp_path).parent,
+                env={"PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1"},
                 capture_output=True,
                 text=True,
+                errors="replace",
+                check=False,
                 timeout=self.timeout,
             )
         except subprocess.TimeoutExpired:
@@ -160,7 +152,7 @@ class Sandbox:
             Path(tmp_path).unlink(missing_ok=True)
 
         if proc.returncode != 0:
-            return {"results": [], "error": proc.stderr.strip()}
+            return {"results": [], "error": proc.stderr.strip() or f"Process exited {proc.returncode}"}
 
         # Take the last non-empty line — solutions may print debug output first
         last_line = ""
@@ -171,8 +163,10 @@ class Sandbox:
                 break
 
         try:
-            results = json.loads(last_line)
+            output = json.loads(last_line)
         except json.JSONDecodeError:
             return {"results": [], "error": f"Bad output: {proc.stdout[:200]}"}
 
-        return {"results": results, "error": None}
+        if not isinstance(output, dict) or not isinstance(output.get("results"), list):
+            return {"results": [], "error": "Invalid execution result"}
+        return output

@@ -29,22 +29,20 @@ def _get_client() -> genai.Client:
     return _client
 
 
-def solve_with_gemini(problem: dict, model: str = DEFAULT_MODEL) -> str:
+def solve_with_gemini(problem: dict, model: str = DEFAULT_MODEL, *, temperature: float | None = 0.2) -> str:
     """
     Given a Mercury problem dict, ask Gemini to produce a Solution class.
     Returns the raw Python code string.
     """
-    import json
-
-    test_cases = json.loads(problem["test_cases"])
     client = _get_client()
-    prompt = format_prompt(problem, test_cases)
+    prompt = format_prompt(problem)
 
     for attempt in range(_MAX_RETRIES):
         try:
             response = client.models.generate_content(
                 model=model,
                 contents=prompt,
+                config={"temperature": temperature} if temperature is not None else None,
             )
             return extract_code(response.text)
         except (genai_errors.ServerError, genai_errors.ClientError) as e:

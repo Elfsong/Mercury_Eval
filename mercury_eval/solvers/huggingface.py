@@ -27,16 +27,15 @@ def _get_client() -> InferenceClient:
     return _client
 
 
-def solve_with_huggingface(problem: dict, model: str = DEFAULT_MODEL) -> str:
+def solve_with_huggingface(
+    problem: dict, model: str = DEFAULT_MODEL, *, temperature: float | None = 0.2
+) -> str:
     """
     Given a Mercury problem dict, ask a Hugging Face model to produce a Solution class.
     Returns the raw Python code string.
     """
-    import json
-
-    test_cases = json.loads(problem["test_cases"])
     client = _get_client()
-    prompt = format_prompt(problem, test_cases)
+    prompt = format_prompt(problem)
 
     for attempt in range(_MAX_RETRIES):
         try:
@@ -49,8 +48,8 @@ def solve_with_huggingface(problem: dict, model: str = DEFAULT_MODEL) -> str:
                     },
                     {"role": "user", "content": prompt},
                 ],
-                temperature=0.0,
                 max_tokens=2048,
+                **({"temperature": temperature} if temperature is not None else {}),
             )
             return extract_code(response.choices[0].message.content)
         except Exception as e:

@@ -27,16 +27,13 @@ def _get_client() -> openai.OpenAI:
     return _client
 
 
-def solve_with_openai(problem: dict, model: str = DEFAULT_MODEL) -> str:
+def solve_with_openai(problem: dict, model: str = DEFAULT_MODEL, *, temperature: float | None = 0.2) -> str:
     """
     Given a Mercury problem dict, ask OpenAI to produce a Solution class.
     Returns the raw Python code string.
     """
-    import json
-
-    test_cases = json.loads(problem["test_cases"])
     client = _get_client()
-    prompt = format_prompt(problem, test_cases)
+    prompt = format_prompt(problem)
 
     for attempt in range(_MAX_RETRIES):
         try:
@@ -49,10 +46,12 @@ def solve_with_openai(problem: dict, model: str = DEFAULT_MODEL) -> str:
                     },
                     {"role": "user", "content": prompt},
                 ],
-                temperature=0.0,
+                **({"temperature": temperature} if temperature is not None else {}),
             )
             return extract_code(response.choices[0].message.content)
         except (openai.RateLimitError, openai.APIStatusError) as e:
+            if e.status_code not in (408, 409, 429) and e.status_code < 500:
+                raise
             if attempt == _MAX_RETRIES - 1:
                 raise
             wait = 2**attempt

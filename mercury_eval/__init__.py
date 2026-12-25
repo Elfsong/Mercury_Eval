@@ -21,8 +21,8 @@ from mercury_eval.evaluator import beyond_score, collect_ref_runtimes, evaluate
 from mercury_eval.sandbox import Sandbox
 
 __all__ = [
-    "evaluate",
+    "Sandbox",
     "beyond_score",
     "collect_ref_runtimes",
-    "Sandbox",
+    "evaluate",
 ]

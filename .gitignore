@@ -13,5 +13,7 @@ wheels/
 .env
 
 # Eval artifacts
-ref_runtimes_cache.json
+ref_runtimes_cache*.json
 results*.json
+results*.jsonl
+.ruff_cache/
